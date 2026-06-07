@@ -49,11 +49,11 @@ agent. The invariant is enforced (1) during snapshot build by joining with
 | `mid` | `mid` | `MID` |
 | `trading_name` | `trading_name` | `Trading Name` |
 | `qantas_plan` | `qantas_plan` | `Qantas Plan` |
-| `eftpos_structure` | `eftpos_structure` | `EFTPOS Structure` |
+| `eftpos_structure` | `eftpos_structure` | `eftpos_structure` (also snake_case on APS) |
 | `number_of_terminals` | `number_of_terminals` | `Number of Terminals` |
 | `merchant_terminal_rental` | `merchant_terminal_rental` | `Merchant Terminal Rental` |
 | `aps_terminal_rental` | `aps_terminal_rental` | `APS Terminal Rental` |
-| `merchant_status` | `merchant_status` | `Merchant Status` |
+| `merchant_status` | `merchant_status` | `Merchant Staus` (⚠️ typo preserved from CSV source) |
 | `status` | `status` | `Status` |
 | `agent_name` | `agent_name` | `Agent Name` |
 | `agent_rate` | `agent_rate` | `Agent Rate` |

@@ -66,17 +66,21 @@ _AGENT_REPORTS_COLUMNS = (
     "master_agent_rate",
 )
 
-# Title-case column mapping for the APS project schema.
-# Order doesn't matter; the keys are the destination column names.
+# APS project column mapping. The APS table is mostly Title Case, but two
+# columns inherit names from the original CSV ingest:
+#   - `eftpos_structure` stays snake_case (matches the CSV header)
+#   - `Merchant Staus` is misspelled in the live schema and we mirror that
+#     exactly so the upsert matches the real column. Don't "fix" the typo
+#     here unless you also rename the column server-side.
 _APS_COLUMN_MAP = {
     "mid": "MID",
     "trading_name": "Trading Name",
     "qantas_plan": "Qantas Plan",
-    "eftpos_structure": "EFTPOS Structure",
+    "eftpos_structure": "eftpos_structure",
     "number_of_terminals": "Number of Terminals",
     "merchant_terminal_rental": "Merchant Terminal Rental",
     "aps_terminal_rental": "APS Terminal Rental",
-    "merchant_status": "Merchant Status",
+    "merchant_status": "Merchant Staus",
     "status": "Status",
     "agent_name": "Agent Name",
     "agent_rate": "Agent Rate",
