@@ -1,9 +1,14 @@
 name: Sync Clarify to Supabase
 
 on:
-  # Daily at 12 PM IST (6:30 AM UTC) — matches the legacy Attio sync cadence.
-  schedule:
-    - cron: '30 6 * * *'
+  # NOTE: cron schedule intentionally disabled. Clarify has no REST API access
+  # (Early Access pending) and no outgoing webhooks, so a scheduled run can't
+  # actually pull fresh data from Clarify — it would just re-upsert the
+  # already-committed snapshot. Re-enable when Clarify REST graduates GA and
+  # `_load_clarify_source` switches from snapshot file to live HTTP call.
+  #
+  # schedule:
+  #   - cron: '30 6 * * *'
 
   # Trigger on snapshot updates so a fresh Clarify pull lands in Supabase
   # immediately, not just on the next cron tick.
