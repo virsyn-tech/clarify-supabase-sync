@@ -2,45 +2,46 @@
 
 ## Purpose
 
-Automated daily sync from **Clarify CRM** (`c_merchant` + `c_agent` + `c_master_agent`)
-to Supabase RCTI tables. This is the replacement for `virsyn-tech/attio-supabase-sync`
-now that Clarify is the source of truth for merchant→agent mappings.
+Mirror Clarify CRM merchant dimension into Supabase so the RCTI commission
+pipeline and Streamlit dashboard have a live source of truth. Replacement
+for `virsyn-tech/attio-supabase-sync`.
 
 ## Architecture
 
 ```
-   Clarify CRM (UI)
-          │
-          ▼  refresh via Claude Code (Clarify MCP)
-   snapshot/_clarify_rcti_merchant_snapshot.json (committed to repo)
-          │
-          ▼  push to master triggers workflow OR daily cron
-   .github/workflows/sync-clarify-supabase.yml
-          │
-          ▼  runs sync_clarify_to_supabase.py
-   Supabase Agent Reports.rcti_merchant
-   Supabase APS.RCTI_Merchant (optional)
+Clarify CRM (UI)
+    │  human refreshes via Claude Code + Clarify MCP
+    ▼
+snapshot/_clarify_rcti_merchant_snapshot.json   (committed)
+    │  git push → GitHub Actions
+    ▼
+sync_clarify_to_supabase.py
+    ├──► Supabase Agent Reports.rcti_merchant   (snake_case)
+    └──► Supabase APS.RCTI_Merchant             (Title Case, optional)
 ```
 
-## Why a snapshot instead of live REST?
+## Why a snapshot, not a live REST pull?
 
-Clarify's REST API is in Early Access and not approved on our workspace yet.
-The MCP server works fine in Claude Code sessions but can't be called from
-GitHub Actions. So the human-in-the-loop is: refresh the snapshot via Claude
-Code, commit, push. The Action then runs idempotent upserts.
+- Clarify REST API is **Early Access**, application-gated, not approved on our workspace.
+- Clarify has **no outgoing webhooks** (confirmed against the integrations help-centre collection).
+- The Clarify MCP works fine inside Claude Code but is OAuth-bound to that session — calling it from a GitHub Action requires a brittle Claude-Code-in-CI bridge that costs API credits and breaks when auth rotates.
 
-When Clarify ships REST GA, swap out the snapshot read for a direct REST call
-in `_load_clarify_source()` and remove the snapshot file. Everything else stays.
+The daily cron was **disabled on 2026-06-07** for honesty: a scheduled run
+without live Clarify access just re-upserts the existing snapshot. Push
+trigger + manual dispatch is the real path.
+
+**Migration path forward:** when Clarify REST graduates to GA, swap
+`_load_clarify_source()` to a paginated `requests.get`, delete the
+snapshot file, and re-enable the cron in `.github/workflows/sync-clarify-supabase.yml`.
 
 ## Invariant
 
 **`agent_name == master_agent_name` ⇒ `master_agent_rate = 0`**
 
-A hybrid agent (Wayne Connell, Scott Griffiths, Tim Sefton, Peter Willis)
-doesn't earn a master commission on merchants where they're also the direct
-agent. The invariant is enforced (1) during snapshot build by joining with
-`c_master_agent.commission_rate` and zeroing self-refs, and (2) again in
-`_apply_invariant()` on the write side.
+Hybrid agents (Wayne Connell, Scott Griffiths, Tim Sefton, Peter Willis)
+don't earn master commission on their own merchants. Enforced (1) during
+snapshot build by joining with `c_master_agent.commission_rate` and zeroing
+self-refs, and (2) again in `_apply_invariant()` on write.
 
 ## Column mapping
 
@@ -53,7 +54,7 @@ agent. The invariant is enforced (1) during snapshot build by joining with
 | `number_of_terminals` | `number_of_terminals` | `Number of Terminals` |
 | `merchant_terminal_rental` | `merchant_terminal_rental` | `Merchant Terminal Rental` |
 | `aps_terminal_rental` | `aps_terminal_rental` | `APS Terminal Rental` |
-| `merchant_status` | `merchant_status` | `Merchant Staus` (⚠️ typo preserved from CSV source) |
+| `merchant_status` | `merchant_status` | `Merchant Staus` (⚠️ typo preserved from legacy CSV source) |
 | `status` | `status` | `Status` |
 | `agent_name` | `agent_name` | `Agent Name` |
 | `agent_rate` | `agent_rate` | `Agent Rate` |
@@ -62,5 +63,15 @@ agent. The invariant is enforced (1) during snapshot build by joining with
 
 ## Refresh procedure (manual today)
 
-See `snapshot/REFRESH.md`. Once Clarify REST is available, this becomes a single
-HTTP call inside the workflow.
+See `snapshot/REFRESH.md`. ~2 minutes in a Claude Code session.
+
+## Operational notes
+
+- Sync is idempotent — re-running with the same snapshot is a no-op.
+- The APS write is only performed when both `APS_SUPABASE_URL` and
+  `APS_SUPABASE_SERVICE_ROLE_KEY` are present in the env.
+- Failure handler opens a GitHub Issue with the `sync-failure` label so
+  silent breakages don't go unnoticed.
+- The old `virsyn-tech/attio-supabase-sync` workflows are disabled
+  (`disabled_inactivity`); don't re-enable without coordination — both
+  writing to the same `rcti_merchant` would cause column-level overwrites.
