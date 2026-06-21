@@ -1,21 +1,17 @@
 name: Sync Clarify to Supabase
 
 on:
-  # NOTE: cron schedule intentionally disabled. Clarify has no REST API access
-  # (Early Access pending) and no outgoing webhooks, so a scheduled run can't
-  # actually pull fresh data from Clarify — it would just re-upsert the
-  # already-committed snapshot. Re-enable when Clarify REST graduates GA and
-  # `_load_clarify_source` switches from snapshot file to live HTTP call.
-  #
-  # schedule:
-  #   - cron: '30 6 * * *'
+  # Daily at 6:30 AM UTC (12 PM IST / 4:30 PM AEST) — mirrors the old
+  # Attio-era cadence. The script now pulls live from Clarify REST so a
+  # scheduled run actually reflects current data.
+  schedule:
+    - cron: '30 6 * * *'
 
-  # Trigger on snapshot updates so a fresh Clarify pull lands in Supabase
-  # immediately, not just on the next cron tick.
+  # Run on script/workflow/requirements changes too — lets us roll out a
+  # fix without waiting for the next cron tick.
   push:
     branches: [master]
     paths:
-      - 'snapshot/_clarify_rcti_merchant_snapshot.json'
       - 'sync_clarify_to_supabase.py'
       - 'requirements.txt'
       - '.github/workflows/sync-clarify-supabase.yml'
@@ -46,6 +42,8 @@ jobs:
 
       - name: Run sync
         env:
+          CLARIFY_API_KEY: ${{ secrets.CLARIFY_API_KEY }}
+          CLARIFY_WORKSPACE_SLUG: ${{ secrets.CLARIFY_WORKSPACE_SLUG }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           APS_SUPABASE_URL: ${{ secrets.APS_SUPABASE_URL }}

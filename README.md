@@ -1,26 +1,26 @@
 # clarify-supabase-sync
 
 Clarify CRM → Supabase RCTI dimension sync. Replaces the old
-`virsyn-tech/attio-supabase-sync` now that merchant ↔ agent mappings live
-in Clarify.
+`virsyn-tech/attio-supabase-sync` now that merchant ↔ agent mappings live in
+Clarify.
 
 ## Source of truth
 
-Clarify custom object `c_merchant` (one record per MID), joined with
-`c_agent` (`commission_rate`) and `c_master_agent` (`commission_rate`).
+Clarify's built-in `company` object (filtered to `company_category = 'Merchant'`)
+joined in code with `c_agent` (`commission_rate`) and `c_master_agent`
+(`commission_rate`). All three are pulled live from the Clarify REST API.
 
 ## How data flows
 
 ```
-Clarify UI → (manual refresh via Claude Code + Clarify MCP) →
-snapshot/_clarify_rcti_merchant_snapshot.json → git push →
-GitHub Action → both Supabase projects upserted.
+Clarify REST API
+        │  (CLARIFY_API_KEY)
+        ▼
+sync_clarify_to_supabase.py
+        │
+        ├──▶ Agent Reports Supabase — rcti_merchant (snake_case)
+        └──▶ APS Supabase           — RCTI_Merchant (Title Case, optional)
 ```
-
-Clarify has no outgoing webhooks and the REST API is still Early Access
-(not approved on our workspace yet), so the snapshot file is the bridge.
-When REST exits Early Access, swap `_load_clarify_source()` for a live
-HTTP pull and the snapshot file disappears.
 
 ## Targets
 
@@ -35,40 +35,47 @@ Both receive identical row data with column-case adjustments handled by
 
 - **File:** `.github/workflows/sync-clarify-supabase.yml`
 - **Triggers:**
-  - `push` to `master` touching the snapshot/script/workflow
-  - manual `workflow_dispatch` (with optional dry-run input)
-  - ~~daily cron~~ **disabled** — see workflow comments; without live
-    Clarify access a cron just re-upserts the committed snapshot
+  - **Daily cron**: `30 6 * * *` UTC (12 PM IST / 4:30 PM AEST)
+  - `push` to `master` touching script/workflow/requirements
+  - Manual `workflow_dispatch` (with optional dry-run input)
 - **Failure handler:** opens a GitHub Issue labelled `sync-failure`
 
 ## Invariant enforced on write
 
 If `agent_name == master_agent_name`, `master_agent_rate` is forced to 0.
-Applied both during snapshot build and again in `_apply_invariant()` on
-write. Covers hybrid agents (Wayne Connell, Scott Griffiths, Tim Sefton,
-Peter Willis).
+Applied in `_apply_invariant()` regardless of source. Covers hybrid agents
+(Wayne Connell, Scott Griffiths, Tim Sefton, Peter Willis on their own merchants).
 
 ## Secrets required
 
 | Secret | Required | Description |
 |---|---|---|
+| `CLARIFY_API_KEY` | ✅ | Clarify REST API key |
+| `CLARIFY_WORKSPACE_SLUG` | optional | Defaults to `advanced-payment-solutions` |
 | `SUPABASE_URL` | ✅ | Agent Reports Supabase URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | ✅ | Agent Reports service role key |
 | `APS_SUPABASE_URL` | optional | APS Supabase URL |
 | `APS_SUPABASE_SERVICE_ROLE_KEY` | optional | APS service role key |
-| `CLARIFY_API_KEY` | future | Clarify REST token once GA |
-
-## Refreshing the snapshot
-
-See `snapshot/REFRESH.md`. Takes ~2 minutes in a Claude Code session with
-Clarify MCP attached.
 
 ## Local dev
 
 ```bash
 cp .env.example .env
-# fill in keys
+# fill in CLARIFY_API_KEY and SUPABASE_* keys
 pip install -r requirements.txt
 python sync_clarify_to_supabase.py --dry-run
 python sync_clarify_to_supabase.py
 ```
+
+## Emergency fallback: snapshot mode
+
+If the Clarify API is unreachable, you can fall back to the last-known-good
+snapshot:
+
+```bash
+python sync_clarify_to_supabase.py --snapshot snapshot/_clarify_rcti_merchant_snapshot.json
+```
+
+The snapshot is no longer auto-refreshed — it's only there for emergencies.
+If you need a fresh snapshot for debugging, refresh it via the Clarify MCP
+in a Claude Code session and commit the result.
