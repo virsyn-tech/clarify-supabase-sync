@@ -315,16 +315,34 @@ def _upsert_chunked(client: Client, table: str, rows: list[dict[str, Any]], chun
 
 
 def _aps_chunked(client: Client, table: str, rows: list[dict[str, Any]], chunk: int = 500) -> int:
-    """Same as _upsert_chunked but for the APS schema (Title Case columns)."""
+    """Same as _upsert_chunked but for the APS schema (Title Case columns).
+
+    APS's `Merchant Staus` (sic) column is NOT NULL and several Clarify rows
+    have an unset `merchant_status` (e.g. brand-new onboardings that haven't
+    had their Lifecycle Stage filled in). Default to `"Active"` for the APS
+    write only — the Agent Reports target accepts nulls, so we don't want to
+    mask the gap there. The bad rows are also logged so they can be cleaned
+    up in Clarify.
+    """
     written = 0
+    defaulted_mids: list[str] = []
     for i in range(0, len(rows), chunk):
-        batch = [
-            {_APS_COLUMN_MAP[k]: v for k, v in r.items() if k in _APS_COLUMN_MAP}
-            for r in rows[i:i + chunk]
-        ]
+        batch = []
+        for r in rows[i:i + chunk]:
+            mapped = {_APS_COLUMN_MAP[k]: v for k, v in r.items() if k in _APS_COLUMN_MAP}
+            if not mapped.get("Merchant Staus"):
+                mapped["Merchant Staus"] = "Active"
+                defaulted_mids.append(str(r.get("mid") or "<no-mid>"))
+            batch.append(mapped)
         client.table(table).upsert(batch, on_conflict="MID").execute()
         written += len(batch)
         log.info("  APS upserted %d/%d", written, len(rows))
+    if defaulted_mids:
+        log.warning(
+            "Defaulted Merchant Staus to 'Active' for %d MIDs (clean up in Clarify): %s",
+            len(defaulted_mids),
+            ", ".join(defaulted_mids[:25]) + (" …" if len(defaulted_mids) > 25 else ""),
+        )
     return written
 
 
