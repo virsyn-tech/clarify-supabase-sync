@@ -23,6 +23,12 @@ on:
         type: boolean
         default: false
 
+# `contents: read` is the default for checkout; `issues: write` lets the
+# failure-notifier step open a sync-failure issue when something breaks.
+permissions:
+  contents: read
+  issues: write
+
 jobs:
   sync:
     name: Sync Merchants
