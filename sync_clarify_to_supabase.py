@@ -144,9 +144,12 @@ def _list_all_records(
 ) -> list[dict[str, Any]]:
     """Paginate /objects/{object_slug}/resources, return every record.
 
-    Clarify uses offset pagination (`page[limit]`/`page[offset]`). We loop
-    until either the response data array is shorter than the requested page
-    size or `links.next` is absent — whichever comes first.
+    Clarify uses offset pagination (`page[limit]`/`page[offset]`). The server
+    silently caps the page size (requesting 1000 returns 500) and does not
+    reliably send `links.next`, so we advance the offset by the number of
+    records actually received and stop only when a page comes back empty.
+    (The old short-page/next-link break exited after the first 500 of ~1,565
+    merchants — new merchants beyond that window were never synced.)
     """
     url = f"{CLARIFY_API_BASE}/workspaces/{workspace_slug}/objects/{object_slug}/resources"
     out: list[dict[str, Any]] = []
@@ -168,11 +171,10 @@ def _list_all_records(
             resp.raise_for_status()
         body = resp.json()
         page = body.get("data", []) or []
-        out.extend(page)
-        next_link = (body.get("links") or {}).get("next")
-        if len(page) < CLARIFY_PAGE_SIZE or not next_link:
+        if not page:
             break
-        offset += CLARIFY_PAGE_SIZE
+        out.extend(page)
+        offset += len(page)
     return out
 
 
