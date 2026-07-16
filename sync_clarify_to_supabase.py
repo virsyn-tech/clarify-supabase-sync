@@ -319,15 +319,21 @@ def _upsert_chunked(client: Client, table: str, rows: list[dict[str, Any]], chun
 def _aps_chunked(client: Client, table: str, rows: list[dict[str, Any]], chunk: int = 500) -> int:
     """Same as _upsert_chunked but for the APS schema (Title Case columns).
 
-    APS's `Merchant Staus` (sic) column is NOT NULL and several Clarify rows
-    have an unset `merchant_status` (e.g. brand-new onboardings that haven't
-    had their Lifecycle Stage filled in). Default to `"Active"` for the APS
-    write only — the Agent Reports target accepts nulls, so we don't want to
-    mask the gap there. The bad rows are also logged so they can be cleaned
-    up in Clarify.
+    The APS table has NOT NULL constraints on two columns that Clarify can
+    leave blank, so we default them for the APS write only (the Agent Reports
+    target accepts nulls, so we don't mask the gap there):
+      - `Merchant Staus` (sic) — unset for brand-new onboardings; default "Active".
+      - `eftpos_structure` — unset for some merchants (e.g. cancelled ones never
+        given a debit structure); default "Variable". A blank here previously
+        crashed the whole sync with a NOT NULL violation (e.g. Q52706). This
+        default only affects the APS analytics table, never the commission
+        engine's `rcti_merchant` (which accepts nulls and, at calc time, reads
+        Fixed/Variable from the RCTI terminal rate first anyway).
+    Both defaults are logged so the gaps can be cleaned up in Clarify.
     """
     written = 0
     defaulted_mids: list[str] = []
+    defaulted_eftpos_mids: list[str] = []
     for i in range(0, len(rows), chunk):
         batch = []
         for r in rows[i:i + chunk]:
@@ -335,10 +341,18 @@ def _aps_chunked(client: Client, table: str, rows: list[dict[str, Any]], chunk: 
             if not mapped.get("Merchant Staus"):
                 mapped["Merchant Staus"] = "Active"
                 defaulted_mids.append(str(r.get("mid") or "<no-mid>"))
+            if not mapped.get("eftpos_structure"):
+                mapped["eftpos_structure"] = "Variable"
+                defaulted_eftpos_mids.append(str(r.get("mid") or "<no-mid>"))
             batch.append(mapped)
         client.table(table).upsert(batch, on_conflict="MID").execute()
         written += len(batch)
         log.info("  APS upserted %d/%d", written, len(rows))
+    if defaulted_eftpos_mids:
+        log.warning(
+            "Defaulted eftpos_structure to 'Variable' for %d MIDs (clean up in Clarify): %s",
+            len(defaulted_eftpos_mids), ", ".join(defaulted_eftpos_mids),
+        )
     if defaulted_mids:
         log.warning(
             "Defaulted Merchant Staus to 'Active' for %d MIDs (clean up in Clarify): %s",
