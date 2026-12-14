@@ -46,6 +46,17 @@ If `agent_name == master_agent_name`, `master_agent_rate` is forced to 0.
 Applied in `_apply_invariant()` regardless of source. Covers hybrid agents
 (Wayne Connell, Scott Griffiths, Tim Sefton, Peter Willis on their own merchants).
 
+## Business niche (Agent Reports only)
+
+Clarify's company field **Business Niche** (`business_niche`) is copied to
+`rcti_merchant.business_niche` for the monthly niche report in
+rcti-commission-dashboard (`niche_report.py`). It is not written to the APS
+project. The column comes from that repo's
+`sql/migrations/2026_12_rcti_merchant_business_niche.sql`, which must be run in
+Agent Reports before this code reaches `master`: a push to `master` runs the
+sync, and the upsert fails on a column the table lacks. A `--snapshot` run
+leaves the niche as it is, because the snapshot predates the field.
+
 ## Secrets required
 
 | Secret | Required | Description |
