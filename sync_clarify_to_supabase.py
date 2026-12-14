@@ -80,6 +80,7 @@ _AGENT_REPORTS_COLUMNS = (
     "agent_rate",
     "master_agent_name",
     "master_agent_rate",
+    "business_niche",
 )
 
 # APS project column mapping. The APS table is mostly Title Case, but two
@@ -240,6 +241,7 @@ def _load_from_clarify_api(workspace_slug: str) -> list[dict[str, Any]]:
             "agent_rate": (agent_rec or {}).get("commission_rate"),
             "master_agent_name": (master_rec or {}).get("name"),
             "master_agent_rate": (master_rec or {}).get("commission_rate"),
+            "business_niche": attrs.get("business_niche"),
         })
     return rows
 
@@ -300,6 +302,10 @@ def _build_row(entry: dict[str, Any]) -> dict[str, Any] | None:
         "master_agent_name": entry.get("master_agent_name"),
         "master_agent_rate": _to_float(entry.get("master_agent_rate")),
     }
+    # Only when the source carries it: the committed snapshot predates the
+    # field, and writing None from it would wipe every merchant's niche.
+    if "business_niche" in entry:
+        row["business_niche"] = entry.get("business_niche")
     return _apply_invariant(row)
 
 
