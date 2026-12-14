@@ -1,0 +1,21 @@
+README.md
+  s_09d05e107a09ac::t_73b4bde37585db 49-59
+sync_clarify_to_supabase.py
+  s_09d05e107a09ac::t_7b948bddc23c2f 83,244,305-308
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "144ad2862b1a140448967cb93d0b96df08173a04",
+  "prompts": {},
+  "sessions": {
+    "s_09d05e107a09ac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1993a56-6c92-4b28-81ca-7332e8ccfe4e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Hussain Dawrey <hussaindawrey@virsyn.tech>"
+    }
+  }
+}
